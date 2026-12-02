@@ -2342,3 +2342,42 @@ Remove-Item C:\test-MDATP-test -Recurse -Force
 4. **Deeper visibility finds real risk.** The free tier saw nothing; endpoint-level assessment found 2,292 vulnerabilities, mostly missing patches.
 
 **Next:** Entry 35 will use the vulnerability list and recommendations to patch the server and measure the exposure level coming down.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+1. Yes, I am legally authorized to work in Canada.
+
+2. No, I do not and will not require employer sponsorship.
+
+3. Yes. I'm currently based in Sarnia, about 150 km from Putnam, which is roughly a 1.5-hour drive each way via Highway 402/401. I'm comfortable making the commute daily [and open to relocating closer if needed].
+
+4. Yes. I have my own reliable vehicle and hold a valid Ontario G2 licence, which allows me to drive independently, including on highways. My full G road test is booked for January 2027.
+
+5. Yes, I'm available for on-call rotation and occasional after-hours support.
+
+6. I enjoy being the first person someone calls when their technology stops working, and seeing an issue through to resolution. In my current role I support users onsite and remotely across multiple locations, handling tickets, account and access requests, and onboarding and offboarding in Microsoft 365 and Active Directory. Outside work, I've built a 35-entry documented homelab where I administer a Windows Server domain controller, write troubleshooting guides, triage security alerts in Microsoft Defender, and recently patched a server that was four months behind on updates. I hold CompTIA Security+, I'm bilingual (English/French), and I'm eager to keep learning, which fits a role that covers support, endpoint management, and security.
+
+7. I have 3 years of IT support experience. In my current role I'm a first point of contact for users across multiple locations: I troubleshoot hardware, software, printing, and connectivity issues, manage tickets in ServiceNow from intake to resolution, handle account creation, password resets, and access changes in Active Directory and Microsoft Entra ID, and set up workstations and mobile devices through mobile device management. Before that, at Unilever, I provided onsite and remote support, workstation imaging, and equipment deployments.
+
+8. I have a pre-planned trip from December 13 until [early January], so my earliest start date would be [date in January, e.g. January 11, 2027]. I'm happy to give notice to my current employer before I leave so I can start as soon as I return, and I'm available for an introductory call this week or remotely while I'm away.
+
+9. Based on the role and the full compensation package, I'd be comfortable in the range of $55,000 to $58,000 per year.
