@@ -2359,25 +2359,105 @@ Remove-Item C:\test-MDATP-test -Recurse -Force
 
 
 
+## Entry 35: Patching the Domain Controller: 2,292 Vulnerabilities Down to 23
+
+**Date:** December 2, 2026
+**Tools:** Microsoft Defender Vulnerability Management, Windows Update, Azure Run Command, Azure Boot diagnostics, PowerShell
+
+### Objective
+
+Entry 34 ended with Defender rating ad-dc-01's exposure **High**, with 2,292 vulnerabilities. This entry finds what's driving that number, patches the server, finds out why it fell behind, and measures the result. First, though, I had to get back into the server.
+
+### 1. Locked out of RDP, diagnosed from outside
+
+RDP rejected my credentials. My home IP hadn't changed, so the NSG rule wasn't the cause. The connection was reaching the server's login check.
+
+![Credentials did not work](screenshots/entry35-01-rdp-credentials-failed.png)
+
+Rather than keep guessing (the lockout threshold is 3), I checked the account from the Azure portal with **Run Command**, which works without signing in. The account was **Enabled, not locked out, and its password hadn't expired.**
+
+![Account healthy via Run Command](screenshots/entry35-02-runcommand-account-healthy.png)
+
+The Security log gave the actual cause. Every recent 4625 failure had sub-status **0xc000006a (wrong password)**, including one that used the full `HOMELAB\` domain prefix. That ruled out the username format, the same status-code reasoning I used in Entry 30.
+
+![4625 sub-status 0xc000006a](screenshots/entry35-03-4625-substatus-wrong-password.png)
+
+My first reset through Run Command was rejected by the domain's complexity and history rules. After choosing a compliant password it went through and I was back in. Because Run Command scripts are saved in logs on the VM, I then replaced that temporary password from inside the session using `Read-Host -AsSecureString`, so the final one was never stored anywhere in plain text.
+
+![Reset rejected for complexity](screenshots/entry35-04-reset-rejected-complexity.png)
+
+### 2. The "before"
+
+In Defender, ad-dc-01 showed **Exposure level: High**, **55 recommendations**, and **2,292 vulnerabilities** (93 critical, 1,622 high).
+
+![Defender before: High, 2,292](screenshots/entry35-05-defender-before-high-2292.png)
+
+The recommendations showed this was mostly one problem counted many times. **"Update Microsoft Windows Server 2022"** accounted for **2,274 of the 2,292** weaknesses (99%), and **".NET Framework"** for 20 more.
+
+![Recommendations before](screenshots/entry35-06-recommendations-before.png)
+
+On the server, the build was **20348.5499**, and the newest installed updates dated from **August 9, 2026**, almost four months earlier.
+
+![Build and hotfix history before (a failed command containing a password is redacted)](screenshots/entry35-07-before-build-and-hotfix.png)
+
+### 3. Patching
+
+Windows Update had already found three updates, all stuck at **Pending install**: the **2026-11 Cumulative Update (KB5131090)**, the **2026-10 .NET Framework Cumulative Update (KB5128928)**, and the Malicious Software Removal Tool. Those match Defender's top two recommendations.
+
+![Updates pending](screenshots/entry35-08-updates-pending.png)
+
+I installed them and restarted. RDP stayed unavailable for a while afterward, so instead of forcing a restart on a domain controller mid-update, I watched it through **Azure Boot diagnostics**, which showed "Getting Windows ready – Don't turn off your computer". Once it reached the sign-in screen, RDP worked again.
+
+![Boot diagnostics during the update](screenshots/entry35-09-boot-diagnostics-applying.png)
+
+### 4. Verifying on the server, and finding the root cause
+
+`Get-HotFix` now lists **KB5131090, KB5131089, and KB5127687** installed December 2, and the build moved from **20348.5499 to 20348.5870**.
+
+![After: hotfixes, build, and update policy](screenshots/entry35-10-after-hotfix-build-policy.png)
+
+I had assumed a policy was blocking updates. The evidence said otherwise. The Group Policy sets **AUOptions = 4** ("automatically download and install on the specified schedule") and **NoAutoUpdate = 0**, which is a correct, permissive policy.
+
+![Configured update policies](screenshots/entry35-11-update-policy.png)
+![You're up to date](screenshots/entry35-12-up-to-date.png)
+
+**The real root cause:** Windows installs updates at a scheduled time, by default in the middle of the night. ad-dc-01 is deallocated almost all the time and only runs during my afternoon sessions, so it was never on when the install was due. It's the same failure mode I fixed for the monthly audit task in Entry 29 with StartWhenAvailable: **a scheduled job does nothing if the machine is off when it's due.**
+
+To let Defender rescan without leaving the VM running all evening, I set **Auto-shutdown** for 6:00 PM Eastern.
+
+![Auto-shutdown](screenshots/entry35-13-auto-shutdown.png)
+
+### 5. The result
+
+About four hours after patching, Defender had rescanned:
+
+| | Before | After |
+| --- | --- | --- |
+| Exposure level | High | **Medium** |
+| Discovered vulnerabilities | 2,292 | **23** |
+| Critical | 93 | **1** |
+| High | 1,622 | **12** |
+
+That's a **99% reduction** from one maintenance window.
+
+![Defender after: Medium, 23](screenshots/entry35-14-defender-after-medium-23.png)
+
+The Windows Server and .NET recommendations are gone. All 23 remaining vulnerabilities come from one new top item: **vulnerable OpenSSL libraries bundled inside installed applications**. Windows Update doesn't fix those; the application that ships the library has to be updated. That's the next thing to track down.
+
+![Recommendations after](screenshots/entry35-15-recommendations-after.png)
+
+### Takeaways
+
+1. **A correct patch policy isn't the same as a patched server.** The policy was fine, but the server was never on at install time. Defender's vulnerability count is what shows whether patches actually landed.
+2. **Big numbers often have one cause.** 99% of 2,292 vulnerabilities came from one missing cumulative update.
+3. **Diagnose lockouts from evidence, not guesses.** Run Command plus the 0xc000006a sub-status pointed straight at the password, without spending the last attempt before lockout.
+4. **Don't interrupt a domain controller mid-update.** Boot diagnostics shows what the server is doing when RDP can't.
+5. **Handle secrets carefully.** Temporary passwords set through Run Command get replaced from a secure prompt, and screenshots are redacted before publishing.
+
+**Next:** find which application ships the vulnerable OpenSSL libraries, and move auto-updates to a time the VM is actually running.
 
 
 
 
 
-1. Yes, I am legally authorized to work in Canada.
 
-2. No, I do not and will not require employer sponsorship.
-
-3. Yes. I'm currently based in Sarnia, about 150 km from Putnam, which is roughly a 1.5-hour drive each way via Highway 402/401. I'm comfortable making the commute daily [and open to relocating closer if needed].
-
-4. Yes. I have my own reliable vehicle and hold a valid Ontario G2 licence, which allows me to drive independently, including on highways. My full G road test is booked for January 2027.
-
-5. Yes, I'm available for on-call rotation and occasional after-hours support.
-
-6. I enjoy being the first person someone calls when their technology stops working, and seeing an issue through to resolution. In my current role I support users onsite and remotely across multiple locations, handling tickets, account and access requests, and onboarding and offboarding in Microsoft 365 and Active Directory. Outside work, I've built a 35-entry documented homelab where I administer a Windows Server domain controller, write troubleshooting guides, triage security alerts in Microsoft Defender, and recently patched a server that was four months behind on updates. I hold CompTIA Security+, I'm bilingual (English/French), and I'm eager to keep learning, which fits a role that covers support, endpoint management, and security.
-
-7. I have 3 years of IT support experience. In my current role I'm a first point of contact for users across multiple locations: I troubleshoot hardware, software, printing, and connectivity issues, manage tickets in ServiceNow from intake to resolution, handle account creation, password resets, and access changes in Active Directory and Microsoft Entra ID, and set up workstations and mobile devices through mobile device management. Before that, at Unilever, I provided onsite and remote support, workstation imaging, and equipment deployments.
-
-8. I have a pre-planned trip from December 13 until [early January], so my earliest start date would be [date in January, e.g. January 11, 2027]. I'm happy to give notice to my current employer before I leave so I can start as soon as I return, and I'm available for an introductory call this week or remotely while I'm away.
-
-9. Based on the role and the full compensation package, I'd be comfortable in the range of $55,000 to $58,000 per year.
