@@ -26,15 +26,35 @@ Certifications prove knowledge — this repo proves I can actually *do* the work
 *Practicing basic Linux CLI commands: mkdir, cd, touch, ls*
 
 ## Roadmap
-- [x] Set up hypervisor (UTM)
-- [x] Install first Linux VM (Ubuntu Server)
-- [ ] Set up SSH access
-- [ ] Add Kali Linux VM
-- [ ] Build Active Directory lab (Windows Server)
-- [ ] Set up network segmentation (pfSense/OPNsense)
-- [ ] Install Wazuh for log monitoring
-- [ ] Practice basic penetration testing against intentionally vulnerable VMs
-- [ ] Write a sample penetration test report
+## Roadmap
+
+### Completed
+- [x] Set up hypervisor (UTM) and Ubuntu Server VM
+- [x] Set up SSH key-based access
+- [x] Simulate an SSH brute-force attack (Hydra) and analyze it in Wireshark
+- [x] Defend with fail2ban and automated email alerting
+- [x] SIEM monitoring with Wazuh, Splunk, and a self-hosted ELK Stack
+- [x] Vulnerability scanning with nmap and remediation of real findings
+- [x] Incident response report (NIST SP 800-61) and security policy suite (NIST CSF 2.0)
+- [x] Azure cloud security: Entra ID users, groups, and least-privilege RBAC
+- [x] Build Active Directory lab (Windows Server 2022 domain controller on Azure)
+- [x] OUs, security groups, Group Policy, password and lockout policies
+- [x] PowerShell automation for onboarding, offboarding, and account audits
+- [x] Forward domain controller logs to a SIEM and write a custom detection rule
+- [x] AD Recycle Bin recovery and directory audit logging
+- [x] Harden internet-exposed RDP and verify with Azure IP flow verify
+- [x] Microsoft Defender for Endpoint onboarding and alert triage
+- [x] Patch management: 2,292 vulnerabilities down to 23, verified with KQL
+
+### Next
+- [ ] Microsoft Sentinel SIEM with KQL analytics rules
+- [ ] Microsoft Intune endpoint management
+- [ ] Backup and disaster recovery (Windows Server Backup / Azure Backup)
+- [ ] Network segmentation (pfSense/OPNsense)
+- [ ] Penetration testing against intentionally vulnerable VMs, with a written report
+
+### Attempted
+- Kali Linux VM in UTM: blocked by an unresolved display/boot issue on Apple Silicon (documented in the journal)
 
 ## Connect
 Feel free to reach out or follow along — [LinkedIn](https://www.linkedin.com/in/kareem-sodeeq-917483250/)
