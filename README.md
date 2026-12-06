@@ -1,31 +1,47 @@
 # 🏠 Homelab Journey
 
-Documenting my hands-on journey building a home lab to develop practical IT and cybersecurity skills — as I work toward breaking into the field without a traditional IT degree.
+Hands-on IT support and cybersecurity lab, documented from day one: 36 journal entries covering Active Directory, endpoint security, SIEM monitoring, patch management, and automation, including the troubleshooting, not just the parts that worked first time.
 
 ## About Me
-I hold a **CompTIA Security+** certification and am actively building practical, hands-on experience through a self-built home lab, targeting entry-level roles in **IT Support / Help Desk** and **Cybersecurity**.
+I'm **Sodeeq Kareem**, a CompTIA Security+ certified IT support professional based in Ontario, Canada, bilingual in English and French. I'm building practical experience toward roles in **IT Support / Service Desk** and **Cybersecurity**, without a traditional IT degree.
 
 ## Why This Repo
-Certifications prove knowledge — this repo proves I can actually *do* the work. Every entry documents something I built, broke, and fixed, including the real troubleshooting (not just the parts that worked perfectly the first time).
+Certifications prove knowledge. This repo proves I can do the work. Every entry records what I built, what broke, how I diagnosed it, and how I verified the fix.
+
+## Highlights
+| Area | What I did |
+| --- | --- |
+| Active Directory | Built a Windows Server 2022 domain controller on Azure: OUs, groups, Group Policy, password and lockout policies, AD Recycle Bin recovery |
+| Help desk automation | PowerShell scripts for bulk onboarding, offboarding, and monthly account audits under a least-privilege service account |
+| Endpoint security | Onboarded the DC to Microsoft Defender for Endpoint, investigated an alert's process tree, and closed it with a documented classification |
+| Patch management | Brought the server from 2,292 vulnerabilities to 23, traced the rest to an unused app, and verified the fix with KQL in Advanced hunting |
+| SIEM & detection | Monitored with Wazuh, Splunk, and ELK; investigated brute-force and lockouts; wrote a custom Wazuh detection rule |
+| Network security | Restricted internet-exposed RDP and proved it with Azure IP flow verify; analyzed attack traffic in Wireshark |
+| GRC & incident response | NIST SP 800-61 incident report and a NIST CSF 2.0 security policy suite |
 
 ## Lab Environment
-- **Hardware:** MacBook (Apple Silicon)
-- **Hypervisor:** UTM
-- **VMs so far:**
-  - Ubuntu 26.04 LTS (base Linux practice)
+- **Local:** MacBook (Apple Silicon) running UTM with an Ubuntu Server 26.04 VM
+- **Cloud:** Microsoft Azure: Windows Server 2022 domain controller (`homelab.local`) and Microsoft Entra ID
+- **Security tools:** Microsoft Defender for Endpoint and Defender for Cloud, Wazuh, Splunk, ELK Stack, fail2ban, nmap, Wireshark
 
-## What's Documented Here
-- [Journal](./journal.md) — chronological log of what I built, issues I hit, and how I solved them
-- More sections (network diagrams, write-ups, scripts) will be added as the lab grows
+## Repository Contents
+- [Journal](./journal.md): chronological log of every entry
+- [scripts/](./scripts): PowerShell help desk automation
+- [reports/](./reports): incident response report, security policy suite, AD structure reference
+- [reports/detections/](./reports/detections): custom Wazuh detection rule
+- [screenshots/](./screenshots): evidence for every entry
 
-## Screenshots
-![Ubuntu Login](./screenshots/Ubuntu-login.webp)
-*Ubuntu 26.04 LTS running as a VM in UTM on Apple Silicon*
+## Featured Screenshots
+![Defender after patching](./screenshots/entry35-14-defender-after-medium-23.png)
+*Patching cut Defender-discovered vulnerabilities from 2,292 to 23*
 
-![Terminal Practice](./screenshots/terminal-Commands.webp)
-*Practicing basic Linux CLI commands: mkdir, cd, touch, ls*
+![Process tree investigation](./screenshots/entry34-11-process-tree.png)
+*Investigating a Defender for Endpoint alert through its process tree*
 
-## Roadmap
+![Custom detection rule](./screenshots/entry31-05-custom-rule-100100-fired.png)
+*Custom Wazuh rule I wrote, firing on a deleted scheduled task*
+
+
 ## Roadmap
 
 ### Completed
