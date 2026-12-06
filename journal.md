@@ -2461,3 +2461,124 @@ The Windows Server and .NET recommendations are gone. All 23 remaining vulnerabi
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+## Entry 36: Chasing the Last 23 Vulnerabilities: A Forgotten App, a New Browser Patch, and Stale Data
+
+**Date:** December 3–6, 2026
+**Tools:** Microsoft Defender Vulnerability Management, Defender Advanced hunting (KQL), PowerShell, msiexec
+
+### Objective
+
+After Entry 35's patching, ad-dc-01 still had 23 vulnerabilities, all under one recommendation: **"Update owning apps: vulnerable OpenSSL libraries detected."** Windows Update can't fix that, because the library isn't part of Windows. The goal was to find which application owned it and deal with it.
+
+### 1. Finding the owner
+
+The recommendation listed **23 CVEs**, including **1 critical** (CVE-2026-75803).
+
+![Associated CVEs](screenshots/entry36-01-openssl-associated-cves.png)
+
+Its **Vulnerable files** tab pointed to one path: `C:\Program Files\SplunkUniversalForwarder\bin\openssl.exe`.
+
+![Vulnerable file path](screenshots/entry36-02-openssl-vulnerable-file-path.png)
+
+I confirmed it on the server by searching Program Files for OpenSSL libraries:
+
+```powershell
+Get-ChildItem 'C:\Program Files','C:\Program Files (x86)' -Recurse -Include libssl*.dll,libcrypto*.dll -ErrorAction SilentlyContinue |
+  Select-Object FullName, @{n='Version';e={$_.VersionInfo.FileVersion}}
+```
+
+Both hits, `libcrypto-3-x64.dll` and `libssl-3-x64.dll` (OpenSSL **3.5.7**), were inside the **Splunk Universal Forwarder**. I'd installed it for Entry 23 and only **stopped and disabled** its service in Entry 27 when the Splunk Cloud trial ended. Disabling a program doesn't remove its files, and a vulnerability scanner looks at files.
+
+![Splunk's bundled OpenSSL](screenshots/entry36-03-splunk-openssl-dlls-found.png)
+
+### 2. The fix: remove what you don't use
+
+With the Splunk trial gone, the forwarder had no purpose, so the right fix was to **uninstall** it rather than update it. I found its MSI product code in the registry and removed it silently:
+
+```powershell
+$app = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like '*UniversalForwarder*'
+Start-Process msiexec.exe -ArgumentList "/x $($app.PSChildName) /qn /norestart" -Wait
+Get-Service SplunkForwarder -ErrorAction SilentlyContinue
+Test-Path 'C:\Program Files\SplunkUniversalForwarder'
+```
+
+**UniversalForwarder 10.4.3.0** was removed: the service no longer existed, and `Test-Path` returned **False**.
+
+![Splunk uninstalled](screenshots/entry36-04-splunk-uninstalled.png)
+
+### 3. Checking the whole drive, and telling real risk from Windows components
+
+A full scan of C: for any remaining `libssl`, `libcrypto`, or `openssl.exe` found no third-party copies. It did find several `libcrypto.dll` files in `System32` and `WinSxS`. Their folder names (`amd64_libressl-components-onecore`) show they're **Windows' built-in LibreSSL**, a separate project from OpenSSL that Microsoft ships and updates through Windows Update. The WinSxS copies are older versions Windows keeps for rollback. Defender never flagged them, and files in System32 or WinSxS should never be deleted by hand, so I left them alone.
+
+![Full drive scan](screenshots/entry36-05-full-drive-scan-libressl.png)
+
+### 4. A twist: new vulnerabilities appeared
+
+The next day the count had gone **up**, to **209**. A new recommendation, **"Update Microsoft Edge Chromium-based to version 158.0.4370.45"**, accounted for **186** of them.
+
+![209 vulnerabilities](screenshots/entry36-06-new-edge-vulns-209.png)
+![Edge recommendation](screenshots/entry36-07-edge-recommendation-186.png)
+
+Nothing had broken. Microsoft had published new Edge vulnerabilities after my last scan, and Edge, like Windows Update, only updates itself while the machine is running. I updated it from `edge://settings/help`. After restarting, it reported **158.0.4370.61**, newer than the version Defender asked for, because another patch had already been released.
+
+![Edge downloading](screenshots/entry36-08-edge-updating.png)
+![Edge up to date](screenshots/entry36-09-edge-up-to-date.png)
+
+After the rescan, the Edge recommendation was gone and the count dropped back to **23**.
+
+![Back to 23](screenshots/entry36-10-back-to-23.png)
+
+### 5. Why OpenSSL still showed: proving the data was stale
+
+Three days after the uninstall, Defender still listed the OpenSSL recommendation with 23 weaknesses, even though the files were gone. I used **Advanced hunting** to check Defender's own records.
+
+![OpenSSL still listed](screenshots/entry36-11-openssl-still-listed.png)
+
+A `DeviceFileEvents` search for deleted Splunk files returned **nothing**. Defender for Endpoint samples file events and focuses on creation and changes, so a bulk uninstall doesn't reliably leave deletion records.
+
+![No FileDeleted events](screenshots/entry36-12-filedeleted-no-results.png)
+
+Process telemetry was more reliable. `DeviceProcessEvents` showed **msiexec.exe** run by **adm-sodeeq** on **December 3 at 2:08 PM** with `/x {FF9043D8-…}`, which is exactly the Splunk product code.
+
+```kusto
+DeviceProcessEvents
+| where DeviceName startswith "ad-dc-01"
+| where FileName =~ "msiexec.exe"
+| where ProcessCommandLine has "/x"
+| project Timestamp, AccountName, ProcessCommandLine
+```
+
+![msiexec uninstall in telemetry](screenshots/entry36-13-msiexec-uninstall-telemetry.png)
+
+Meanwhile, `DeviceTvmSoftwareInventory` **still listed openssl 3.5.7.0**.
+
+![Inventory still lists OpenSSL](screenshots/entry36-14-inventory-still-openssl.png)
+
+So Defender's own tables disagreed: process telemetry shows the uninstall, while the software inventory hadn't caught up. The remaining 23 vulnerabilities reflect **stale inventory data, not software still on the server.** The status will clear when the inventory refreshes.
+
+### Takeaways
+
+1. **Disabled isn't removed.** A stopped service's files still count as exposure. Unused software should be uninstalled.
+2. **Not every crypto library is a problem.** Windows' own LibreSSL is maintained by Microsoft; the third-party OpenSSL was the real risk. Never delete system files by hand.
+3. **Vulnerability management never finishes.** New Edge CVEs appeared the day after patching. The job is keeping up, not reaching zero once.
+4. **Tools lag reality, so verify with more than one source.** Host checks and process telemetry proved the fix while the dashboard still showed the old number.
+5. **Know your telemetry's limits.** No FileDeleted rows didn't mean nothing was deleted; the process log was the better evidence.
+
+**Status:** OpenSSL recommendation pending Defender's inventory refresh. I'll add the final screenshot if it clears before the Defender for Servers trial is switched off.
+
+
+
+
