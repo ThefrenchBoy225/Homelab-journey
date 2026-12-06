@@ -2016,7 +2016,7 @@ Searching `rule.id:100100` returned the alert: **"Scheduled task deleted: \Lab-4
 
 ![Custom rule 100100 firing](screenshots/entry31-05-custom-rule-100100-fired.png)
 
-The rule file is saved in this repo at [`reports/.xml`](.xml), so it can be loaded into any future Wazuh environment.
+The rule file is saved in this repo at [`reports/detections/local_rules.xml`](reports/detections/local_rules.xml), so it can be loaded into any future Wazuh environment.
 
 ### Takeaways
 
