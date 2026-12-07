@@ -73,4 +73,4 @@ Certifications prove knowledge. This repo proves I can do the work. Every entry 
 - Kali Linux VM in UTM: blocked by an unresolved display/boot issue on Apple Silicon (documented in the journal)
 
 ## Connect
-Feel free to reach out or follow along — [LinkedIn](https://www.linkedin.com/in/kareem-sodeeq-917483250/)
+Feel free to reach out or follow along — [LinkedIn](https://www.linkedin.com/in/sodeeq-kareem)
