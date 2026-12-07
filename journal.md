@@ -2582,3 +2582,186 @@ So Defender's own tables disagreed: process telemetry shows the uninstall, while
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## Entry 37: Closing Two Open Gaps: Stale OpenSSL Evidence and the Missing AD Restore Event (5138)
+
+**Date:** December 7, 2026
+**Tools:** Microsoft Defender Vulnerability Management, Defender Advanced hunting (KQL), PowerShell, auditpol, Active Directory SACLs
+
+### Objective
+
+Two earlier entries ended with something unresolved:
+
+1. **Entry 36:** Defender still listed 23 OpenSSL vulnerabilities after I uninstalled the Splunk Universal Forwarder that owned the library.
+2. **Entry 33:** After restoring a deleted user from the AD Recycle Bin, the deletion was logged (event **5141**) but the restore (event **5138**) never was.
+
+The goal of this session was to close both gaps with evidence.
+
+---
+
+### Part 1: Proving the OpenSSL vulnerabilities are stale evidence
+
+#### 1. Still 23
+
+Four days after the uninstall, the Vulnerabilities page still showed **23** OpenSSL CVEs, with an "Updated" date of today.
+
+![Still 23 OpenSSL vulnerabilities](screenshots/entry37-01-defender-still-23-openssl-vulns.png)
+
+That raised a fair question: is something on the server still carrying OpenSSL?
+
+#### 2. Asking Defender for its evidence
+
+The `DeviceTvmSoftwareEvidenceBeta` table shows *why* Defender believes a piece of software is installed: the file paths and registry keys it found.
+
+```kusto
+DeviceTvmSoftwareEvidenceBeta
+| where SoftwareName has "openssl"
+| project SoftwareVersion, DiskPaths, RegistryPaths, LastSeenTime
+```
+
+(My first attempt projected `DeviceName`, which this table doesn't have, and returned a semantic error. It uses `DeviceId` instead.)
+
+There was exactly one piece of evidence:
+
+- **Version:** 3.5.7.0
+- **DiskPaths:** `C:\Program Files\SplunkUniversalForwarder\bin\openssl...`
+- **RegistryPaths:** none
+- **LastSeenTime:** **2026-12-02 20:25 UTC**, before the uninstall
+
+![KQL evidence pointing to the Splunk path](screenshots/entry37-02-kql-evidence-splunk-path.png)
+
+#### 3. Checking the server
+
+```powershell
+Test-Path "C:\Program Files\SplunkUniversalForwarder"
+Get-ChildItem C:\ -Recurse -Include libssl*.dll,libcrypto*.dll,openssl.exe -ErrorAction SilentlyContinue |
+  Where-Object FullName -notmatch '\\Windows\\' | Select-Object FullName, LastWriteTime
+```
+
+The folder doesn't exist (**False**), and there are no OpenSSL files anywhere outside Windows' own folders.
+
+![Splunk folder gone](screenshots/entry37-03-ps-splunk-folder-gone.png)
+
+**Conclusion:** Defender's only evidence is a file it last saw on December 2, at a path that no longer exists. Nothing on the server is vulnerable. The 23 entries are leftover records that will clear when Defender ages out the old evidence. Together with Entry 36's process telemetry, this closes the OpenSSL finding.
+
+---
+
+### Part 2: Fixing the missing 5138 event
+
+#### 4. Audit policy check
+
+First I ruled out the obvious cause:
+
+```powershell
+auditpol /get /subcategory:"Directory Service Changes"
+```
+
+**Success and Failure**, so the policy was enabled.
+
+![auditpol result](screenshots/entry37-04-auditpol-ds-changes-enabled.png)
+
+#### 5. Theory 1: put the SACL on the object itself
+
+In Entry 33, the audit entry (SACL) lived on the OU and the user only inherited it. My theory was that when a user is deleted it moves to the hidden **Deleted Objects** container and loses that inherited entry, so nothing triggers 5138 on restore.
+
+To test it, I created a test user, `audit-test`, with a random password generated in the session (nothing typed or shown). Then I added an **explicit** SACL directly on the user: Everyone, WriteProperty and Delete, Success, no inheritance.
+
+```powershell
+$dn = (Get-ADUser audit-test).DistinguishedName
+$acl = Get-Acl -Path "AD:\$dn" -Audit
+$rule = New-Object System.DirectoryServices.ActiveDirectoryAuditRule(
+  [System.Security.Principal.IdentityReference](New-Object System.Security.Principal.SecurityIdentifier("S-1-1-0")),
+  [System.DirectoryServices.ActiveDirectoryRights]"WriteProperty, Delete",
+  [System.Security.AccessControl.AuditFlags]"Success",
+  [System.DirectoryServices.ActiveDirectorySecurityInheritance]"None")
+$acl.AddAuditRule($rule); Set-Acl -Path "AD:\$dn" -AclObject $acl
+```
+
+`IsInherited = False` confirmed the entry belonged to the object itself.
+
+![Explicit SACL on audit-test](screenshots/entry37-05-explicit-sacl-audit-test.png)
+
+I deleted and restored the user:
+
+```powershell
+Remove-ADUser audit-test -Confirm:$false
+Get-ADObject -Filter 'sAMAccountName -eq "audit-test"' -IncludeDeletedObjects | Restore-ADObject
+```
+
+**5141 was logged** (adm-sodeeq deleted `CN=audit-test,CN=Users`), but **5138 still wasn't**: "No events were found."
+
+![5141 logged, 5138 missing](screenshots/entry37-06-5141-logged-5138-missing.png)
+
+Theory 1 was wrong. That was still useful, because it ruled out the object's own SACL as the cause.
+
+#### 6. Theory 2: audit the destination container
+
+A restore isn't a property change on the object. AD treats it like creating the object again inside the container it returns to. If that's right, the SACL that matters is on the **destination container**, and it has to audit **creating child objects** (CreateChild).
+
+I added that rule to `CN=Users`:
+
+```powershell
+$users = "CN=Users,DC=homelab,DC=local"
+$acl2 = Get-Acl -Path "AD:\$users" -Audit
+$rule2 = New-Object System.DirectoryServices.ActiveDirectoryAuditRule(
+  [System.Security.Principal.IdentityReference](New-Object System.Security.Principal.SecurityIdentifier("S-1-1-0")),
+  [System.DirectoryServices.ActiveDirectoryRights]"CreateChild",
+  [System.Security.AccessControl.AuditFlags]"Success",
+  [System.DirectoryServices.ActiveDirectorySecurityInheritance]"None")
+$acl2.AddAuditRule($rule2); Set-Acl -Path "AD:\$users" -AclObject $acl2
+```
+
+Then I deleted and restored the user again. This time **5138 was logged**:
+
+- **Subject:** HOMELAB\adm-sodeeq
+- **Old DN:** `CN=audit-test\0ADEL:a701c02e-...,CN=Deleted Objects,DC=homelab,DC=local`
+- **New DN:** `CN=audit-test,CN=Users,DC=homelab,DC=local`
+- **Class:** user
+
+![CreateChild SACL and 5138 logged](screenshots/entry37-07-createchild-sacl-and-5138-logged.png)
+
+The event even shows where the object was kept while deleted: the `\0ADEL:<GUID>` name inside Deleted Objects.
+
+#### 7. Applying the fix across the domain
+
+Users can live in any of five OUs, so I applied the same CreateChild rule to all of them (Domain Controllers holds only the server's computer account, so I left it out):
+
+```powershell
+$ous = "OU=IT,DC=homelab,DC=local","OU=Sales,DC=homelab,DC=local","OU=HR,DC=homelab,DC=local","OU=Admin Accounts,DC=homelab,DC=local","OU=Disabled Users,DC=homelab,DC=local"
+foreach ($ou in $ous) { $a = Get-Acl -Path "AD:\$ou" -Audit; $a.AddAuditRule($rule2); Set-Acl -Path "AD:\$ou" -AclObject $a }
+```
+
+All five now show **Everyone / CreateChild / Success**. Finally, I removed the `audit-test` user.
+
+![CreateChild SACL on all user OUs](screenshots/entry37-08-createchild-sacl-all-user-ous.png)
+
+The same rule also enables **event 5137** (directory object created), so new users, groups and computers in these OUs are now audited as well.
+
+---
+
+### Takeaways
+
+1. **Ask the tool for its evidence, not just its verdict.** `DeviceTvmSoftwareEvidenceBeta` showed the exact path and last-seen time behind the 23 vulnerabilities, which turned "probably stale" into a proven conclusion.
+2. **Different AD operations are audited in different places.** Deletions (5141) are checked against the object's SACL. Restores (5138) and creations (5137) are checked against the destination container's CreateChild SACL.
+3. **A failed test is still a result.** Theory 1 didn't work, but it narrowed the problem to the container's audit rule and made Theory 2 easy to test.
+4. **Test with a throwaway object.** A dedicated `audit-test` user let me delete and restore safely, without touching real accounts.
+5. **Fix it everywhere once it's proven.** After confirming the fix on one container, I applied it to every OU that holds users.
+
+**Status:** Both open items from Entries 33 and 36 are closed.
+
+
